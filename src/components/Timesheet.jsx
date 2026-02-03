@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
-import Papa from 'papaparse';
+import XLSX from 'xlsx-js-style';
 import { Download, Upload, Plus, Trash2, Clock, Calendar, AlertCircle } from 'lucide-react';
 import EntryModal from './EntryModal';
 import OnboardingModal from './OnboardingModal';
@@ -73,74 +73,170 @@ const Timesheet = () => {
     };
 
     const handleExport = () => {
-        const exportData = entries.map(({ id, ...rest }) => {
-            const statuses = getStatus(rest).map(s => s.label).join(', ');
-            return {
-                ...rest,
-                status: statuses,
-                officialStart: officialSchedule.start,
-                officialEnd: officialSchedule.end
-            };
+        // 1. Create a new workbook
+        const wb = XLSX.utils.book_new();
+
+        // 2. Define Styles
+        const titleStyle = {
+            font: { bold: true, sz: 16, color: { rgb: "FFFFFF" } },
+            fill: { fgColor: { rgb: "4F46E5" } }, // Indigo 600
+            alignment: { horizontal: "center", vertical: "center" },
+            border: { top: { style: "thin" }, bottom: { style: "thin" }, left: { style: "thin" }, right: { style: "thin" } }
+        };
+
+        const headerStyle = {
+            font: { bold: true, color: { rgb: "F8FAFC" } },
+            fill: { fgColor: { rgb: "1E293B" } }, // Slate 800
+            alignment: { horizontal: "center" },
+            border: { top: { style: "thin" }, bottom: { style: "thin" }, left: { style: "thin" }, right: { style: "thin" } }
+        };
+
+        const cellStyle = {
+            alignment: { horizontal: "center" },
+            border: { top: { style: "thin" }, bottom: { style: "thin" }, left: { style: "thin" }, right: { style: "thin" } }
+        };
+
+        const statusStyles = {
+            'Late': { font: { color: { rgb: "EF4444" } }, ...cellStyle },
+            'Undertime': { font: { color: { rgb: "F97316" } }, ...cellStyle },
+            'On Time': { font: { color: { rgb: "10B981" } }, ...cellStyle }
+        };
+
+        // 3. Prepare Data Rows
+        // We'll manually build the worksheet data array to handle merging and specific placement
+        const wsData = [
+
+            // Row 1: Title
+            [{ v: "OJT TIMESHEET REPORT", s: titleStyle }, null, null, null, null, null],
+
+            // Row 2: Spacer
+            [],
+
+            // Row 3: Official Schedule Info
+            [
+                { v: "Official Start:", s: { font: { bold: true } } },
+                { v: officialSchedule.start, s: { alignment: { horizontal: "left" } } },
+                null,
+                { v: "Official End:", s: { font: { bold: true } } },
+                { v: officialSchedule.end, s: { alignment: { horizontal: "left" } } }
+            ],
+
+            // Row 4: Spacer
+            [],
+
+            // Row 5: Table Headers
+            [
+                { v: "Date", s: headerStyle },
+                { v: "Time In", s: headerStyle },
+                { v: "Time Out", s: headerStyle },
+                { v: "Activity / Task", s: headerStyle },
+                { v: "Hours", s: headerStyle },
+                { v: "Status", s: headerStyle }
+            ]
+        ];
+
+        // 4. Add Entry Rows
+        entries.forEach(entry => {
+            const statusLabel = getStatus(entry).map(s => s.label).join(', ');
+            // Determine style based on primary status
+            let currentStyle = cellStyle;
+            if (statusLabel.includes('Late')) currentStyle = statusStyles['Late'];
+            else if (statusLabel.includes('Undertime')) currentStyle = statusStyles['Undertime'];
+            else if (statusLabel.includes('On Time')) currentStyle = statusStyles['On Time'];
+
+            wsData.push([
+                { v: entry.date, s: cellStyle },
+                { v: entry.timeIn, s: cellStyle },
+                { v: entry.timeOut, s: cellStyle },
+                { v: entry.activity, s: cellStyle },
+                { v: entry.hours, s: cellStyle },
+                { v: statusLabel, s: currentStyle }
+            ]);
         });
 
-        let dataToExport = exportData;
-        if (dataToExport.length === 0) {
-            dataToExport = [{
-                date: '', timeIn: '', timeOut: '', activity: '', hours: 0, status: '',
-                officialStart: officialSchedule.start,
-                officialEnd: officialSchedule.end
-            }];
-        }
+        // 5. Create Worksheet
+        const ws = XLSX.utils.aoa_to_sheet(wsData);
 
-        const csv = Papa.unparse(dataToExport);
-        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-        const link = document.createElement('a');
-        const url = URL.createObjectURL(blob);
-        link.setAttribute('href', url);
-        link.setAttribute('download', 'ojt_timesheet.csv');
-        link.style.visibility = 'hidden';
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
+        // 6. Configure Column Widths (pixels approx)
+        ws['!cols'] = [
+            { wch: 15 }, // Date
+            { wch: 12 }, // Time In
+            { wch: 12 }, // Time Out
+            { wch: 40 }, // Activity
+            { wch: 10 }, // Hours
+            { wch: 15 }  // Status
+        ];
+
+        // 7. Configure Merges (Title)
+        ws['!merges'] = [
+            { s: { r: 0, c: 0 }, e: { r: 0, c: 5 } } // Merge Title across 6 columns
+        ];
+
+        // Append to workbook and save
+        XLSX.utils.book_append_sheet(wb, ws, "My Timesheet");
+        XLSX.writeFile(wb, "Professional_Timesheet.xlsx");
     };
 
     const handleImport = (event) => {
         const file = event.target.files[0];
         if (!file) return;
 
-        Papa.parse(file, {
-            header: true,
-            skipEmptyLines: true,
-            complete: (results) => {
-                if (results.data.length > 0) {
-                    const firstRow = results.data[0];
-                    let importSchedule = officialSchedule;
+        const reader = new FileReader();
+        reader.onload = (e) => {
+            const data = new Uint8Array(e.target.result);
+            const workbook = XLSX.read(data, { type: 'array' });
 
-                    if (firstRow.officialStart && firstRow.officialEnd) {
-                        importSchedule = {
-                            start: firstRow.officialStart,
-                            end: firstRow.officialEnd
-                        };
-                        setOfficialSchedule(importSchedule);
-                    }
+            // Assume first sheet
+            const sheetName = workbook.SheetNames[0];
+            const worksheet = workbook.Sheets[sheetName];
 
-                    const newEntries = results.data
-                        .filter(row => row.date && row.activity)
-                        .map((row, index) => {
-                            const calculatedHours = calculateHours(row.timeIn, row.timeOut, importSchedule);
-                            return {
-                                id: Date.now() + index,
-                                date: row.date || '',
-                                timeIn: row.timeIn || '',
-                                timeOut: row.timeOut || '',
-                                activity: row.activity || '',
-                                hours: calculatedHours
-                            };
-                        });
-                    setEntries(newEntries);
-                }
+            // We need to parse manually somewhat because of our custom layout
+            // Or we just scan for the data we need.
+
+            // 1. Get Official Schedule (Row 3, index 2 - 0-based)
+            // Cell B3 (Row 2, Col 1) -> Start
+            // Cell E3 (Row 2, Col 4) -> End
+            const startCell = worksheet['B3'];
+            const endCell = worksheet['E3'];
+
+            let importSchedule = officialSchedule;
+            if (startCell && endCell) {
+                importSchedule = {
+                    start: startCell.v,
+                    end: endCell.v
+                };
+                setOfficialSchedule(importSchedule);
             }
-        });
+
+            // 2. Get Data (Starts at Row 6, index 5)
+            // We can use sheet_to_json with range option
+            const jsonData = XLSX.utils.sheet_to_json(worksheet, { range: 4 }); // Headers are at index 4 (Row 5)
+
+            if (jsonData.length > 0) {
+                const newEntries = jsonData.map((row, index) => {
+                    // Map Excel columns to our keys
+                    // Keys will be "Date", "Time In", etc. from the header row
+                    // We need to support the keys generated by sheet_to_json
+
+                    const timeIn = row['Time In'] || '';
+                    const timeOut = row['Time Out'] || '';
+
+                    const calculatedHours = calculateHours(timeIn, timeOut, importSchedule);
+
+                    return {
+                        id: Date.now() + index,
+                        date: row['Date'] || '',
+                        timeIn: timeIn,
+                        timeOut: timeOut,
+                        activity: row['Activity / Task'] || '',
+                        hours: calculatedHours
+                    };
+                }).filter(e => e.date && e.activity);
+
+                setEntries(newEntries);
+            }
+        };
+        reader.readAsArrayBuffer(file);
         event.target.value = null;
     };
 
@@ -198,7 +294,7 @@ const Timesheet = () => {
 
             <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center mb-8 gap-4">
                 <div className="glass-panel px-6 py-4 flex items-center gap-4 w-full lg:w-auto">
-                    <Clock className="text-text-secondary" size={24} color="var(--primary)" />
+                    <Clock className="text-text-secondary" size={24} color="var(--color-primary)" />
                     <div>
                         <div className="text-2xl font-bold text-primary">{totalHours} hrs</div>
                         <div className="text-xs text-text-secondary uppercase tracking-wider">Total Duration</div>
@@ -208,19 +304,19 @@ const Timesheet = () => {
                 <div className="flex flex-wrap gap-4 w-full lg:w-auto">
                     <button className="btn btn-secondary flex-1 lg:flex-none justify-center" onClick={() => fileInputRef.current.click()}>
                         <Upload size={18} />
-                        Import CSV
+                        Import Excel
                     </button>
                     <input
                         type="file"
                         ref={fileInputRef}
                         className="hidden"
-                        accept=".csv"
+                        accept=".xlsx, .xls"
                         onChange={handleImport}
                     />
 
                     <button className="btn btn-secondary flex-1 lg:flex-none justify-center" onClick={handleExport}>
                         <Download size={18} />
-                        Export CSV
+                        Export Excel
                     </button>
 
                     <button className="btn btn-primary flex-1 lg:flex-none justify-center" onClick={() => setIsModalOpen(true)}>

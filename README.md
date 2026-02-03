@@ -17,8 +17,8 @@ A premium, offline-capable web application designed for students and trainees to
   - Automatically flags entries as **Late**, **Undertime**, or **On Time** based on your configured schedule.
 
 - **💾 Offline & Persistent**:
-  - **CSV Power**: Data is stored via CSV export/import.
-  - **Metadata Preservation**: Your "Official Schedule" settings are embedded in the exported CSV, so they are automatically restored when you import your file later.
+  - **Excel Power**: Data is stored via Professional Excel (.xlsx) export/import.
+  - **Metadata Preservation**: Your "Official Schedule" settings are embedded in the exported file (Row 3), so they are automatically restored when you import your file later.
 
 - **🎨 Modern UI**:
   - Fully responsive design using **Tailwind CSS**.
@@ -30,7 +30,7 @@ A premium, offline-capable web application designed for students and trainees to
 - **Framework**: React (Vite)
 - **Styling**: Tailwind CSS v4
 - **Icons**: Lucide React
-- **Data Handling**: PapaParse (CSV parsing/unparsing)
+- **Data Handling**: `xlsx-js-style` (Excel generation with professional formatting)
 
 ## 🚀 Getting Started
 
@@ -73,17 +73,17 @@ A premium, offline-capable web application designed for students and trainees to
     - The system will auto-calculate hours based on the strict logic rules.
 
 3.  **Exporting Data (Backup)**:
-    - Click **Export CSV** to download your current timesheet.
+    - Click **Export Excel** to download your current timesheet as a formatted `.xlsx` file.
     - **Crucial**: This is your only backup. If you clear your browser cache or change devices, you will need this file to restore your progress.
 
 4.  **Importing Data**:
-    - Click **Import CSV** and select your previously exported, valid OJT Timesheet CSV.
+    - Click **Import Excel** and select your previously exported, valid OJT Timesheet Excel file.
     - The app will restore all entries and your official schedule settings.
 
 ## ⚠️ Data Responsibility
 
 This application functions **offline**. It does not store data in a cloud database. 
-**You are solely responsible for exporting your CSV backup.** Losing your CSV file means losing your tracking records.
+**You are solely responsible for exporting your Excel backup.** Losing your file means losing your tracking records.
 
 ## 📄 License
 
